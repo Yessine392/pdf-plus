@@ -13,9 +13,7 @@
 <title>PDF +</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="description" content="Scanner, OCR, signature et outils PDF, 100 % dans le navigateur.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@1&family=Caveat:wght@600&family=Homemade+Apple&family=Dancing+Script:wght@600&display=swap">
+<link rel="stylesheet" href="fonts/fonts.css">
 <style>
 /* Layout: application sombre « lumière de scanner ». En-tête vitré collant, héros en deux colonnes avec une feuille animée, dépôt intelligent, grille bento filtrable ; chaque outil ouvre un plan de travail à une colonne. Chaque famille d'outils a sa teinte (--c). */
 :root {
@@ -432,7 +430,6 @@ const CDN = {
   jszip: "vendor/jszip.min.js",
   tess: "vendor/tesseract.min.js",
   tessWorker: "vendor/tesseract-worker.min.js",
-  tessCore: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1",
 };
 const { PDFDocument, StandardFonts, rgb, degrees } = window.PDFLib || {};
 /* pdf.js crée lui-même un worker (enveloppe blob pour une source sur CDN) et se replie sur le fil principal si besoin. */

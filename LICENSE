@@ -1,0 +1,18 @@
+PDF +
+Copyright (c) 2026. Tous droits réservés.
+
+Ce logiciel, son code source, son code publié, son interface, ses textes, ses
+icônes et sa conception graphique sont protégés par le droit d'auteur
+(Code de la propriété intellectuelle, articles L111-1 et suivants, et L122-4).
+
+Aucune licence n'est accordée. Toute reproduction, représentation, copie,
+modification, adaptation, traduction, décompilation, extraction ou
+redistribution, totale ou partielle, par quelque procédé que ce soit, est
+interdite sans l'autorisation écrite préalable du titulaire des droits.
+
+L'utilisation du service en ligne est permise à titre personnel, telle quelle.
+
+Les bibliothèques tierces placées dans src/vendor/ restent soumises à leurs
+licences respectives (pdf.js et tesseract.js : Apache-2.0 ; pdf-lib, JSZip,
+mammoth, SheetJS, html2canvas : MIT/Apache-2.0) ; les polices de src/fonts/
+sont sous licence SIL Open Font License 1.1.
