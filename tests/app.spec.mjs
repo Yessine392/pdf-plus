@@ -37,7 +37,7 @@ const pdfText = (page, bytes) => page.evaluate(async (b64) => {
 test("accueil : tous les outils, recherche et palette", async ({ page }) => {
   await page.goto("/");
   const n = await page.locator(".tcard").count();
-  expect(n).toBeGreaterThanOrEqual(37);
+  expect(n).toBeGreaterThanOrEqual(42);
   await page.fill("#tool-search", "rogner");
   await expect(page.locator(".tcard")).toHaveCount(1);
   await page.keyboard.press("Control+k");
@@ -186,10 +186,87 @@ test("menu Partager d'Android : le fichier reçu arrive sur l'accueil", async ({
   await expect(page.locator(".sugg")).toContainText("partage.pdf");
 });
 
+/* ===== Série 3 : lot3.pdf = p1 coordonnées (e-mail, téléphone, IBAN), p2 blanche, p3 photo JPEG, p4 formulaire + annotation ; 3 signets ===== */
+const pageCount = (page, bytes) => page.evaluate(async (b64) => (await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) }).promise).numPages, bytes.toString("base64"));
+
+test("caviarder par recherche : mot et e-mail retirés du texte", async ({ page }) => {
+  await openTool(page, "redact");
+  await upload(page, "lot3.pdf");
+  await page.getByPlaceholder("ex. Dupont, 12 rue des Lilas").fill("dupont");
+  await page.locator(".panel").getByRole("button", { name: "Rechercher", exact: true }).click();
+  await expect(page.locator(".hit")).toHaveCount(5);
+  await expect(page.locator(".hits")).toContainText("jean.dupont@example.com");
+  await expect(page.locator(".hits")).toContainText("FR76 3000");
+  await page.getByRole("button", { name: "Caviarder le PDF" }).click();
+  const { bytes } = await download(page);
+  const text = await pdfText(page, bytes);
+  expect(text).not.toMatch(/dupont|06 12|FR76/i);
+  expect(text).toContain("Annexe photo");
+});
+
+test("pages blanches : la page vide est repérée et retirée", async ({ page }) => {
+  await openTool(page, "blank");
+  await upload(page, "lot3.pdf");
+  await expect(page.locator(".bpage.del")).toHaveCount(1);
+  await page.getByRole("button", { name: "Retirer 1 page" }).click();
+  const { bytes } = await download(page);
+  expect(await pageCount(page, bytes)).toBe(3);
+});
+
+test("plusieurs pages par feuille et livret", async ({ page }) => {
+  await openTool(page, "nup");
+  await upload(page, "lot3.pdf");
+  await page.getByRole("radio", { name: "4", exact: true }).click();
+  await expect(page.locator(".nupprev")).toContainText("1 feuille");
+  await page.getByRole("button", { name: "Créer le PDF" }).click();
+  let { bytes } = await download(page);
+  expect(await pageCount(page, bytes)).toBe(1);
+  await page.getByRole("radio", { name: "Livret plié" }).click();
+  await expect(page.locator(".nupprev")).toContainText("2 feuilles");
+  await page.getByRole("button", { name: "Créer le PDF" }).click();
+  ({ bytes } = await download(page));
+  const text = await pdfText(page, bytes);
+  expect(text.indexOf("Formulaire")).toBeLessThan(text.indexOf("Contrat de location")); /* feuille 1 : page 4 à gauche, page 1 à droite */
+});
+
+test("extraire les images : JPEG d'origine sans perte", async ({ page }) => {
+  await openTool(page, "images");
+  await upload(page, "lot3.pdf");
+  const { name, bytes } = await download(page, page.locator(".result .file .btn").first());
+  expect(name).toMatch(/\.jpg$/);
+  expect(bytes.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+});
+
+test("aplatir : formulaire et annotation intégrés à la page", async ({ page }) => {
+  await openTool(page, "flatten");
+  await upload(page, "lot3.pdf");
+  await expect(page.locator(".panel .note").first()).toContainText("1 champ de formulaire · 1 annotation");
+  await page.getByRole("button", { name: "Aplatir le PDF" }).click();
+  const { bytes } = await download(page);
+  const r = await page.evaluate(async (b64) => { const pdf = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) }).promise; const p = await pdf.getPage(4);
+    return { annots: (await p.getAnnotations()).length, fields: await pdf.getFieldObjects() }; }, bytes.toString("base64"));
+  expect(r.annots).toBe(0);
+  expect(r.fields).toBeNull();
+  expect(await pdfText(page, bytes)).toContain("Martin");
+});
+
+test("diviser par signets et par taille", async ({ page }) => {
+  await openTool(page, "split");
+  await upload(page, "lot3.pdf");
+  await page.getByRole("radio", { name: "Par signets" }).click();
+  await page.getByRole("button", { name: "Diviser" }).click();
+  await expect(page.locator(".result .file")).toHaveCount(3);
+  await expect(page.locator(".result")).toContainText("lot3-02-Annexe_photo.pdf");
+  await page.getByRole("radio", { name: "Par taille" }).click();
+  await page.getByLabel("Taille maximale par fichier (Mo)").fill("0.1");
+  await page.getByRole("button", { name: "Diviser" }).click();
+  await expect(page.locator(".result .file")).toHaveCount(3); /* p1-2 légères ensemble, p3 (photo) seule, p4 */
+});
+
 test("interface en anglais : pas de texte français dans les nouveaux outils", async ({ page }) => {
   const FR = /[éèàçùêâîôû]|\b(le|la|les|des|du|une|est|pour|avec|sur|dans|vos|votre|vous|ou|et|aux|cette|sans|pas)\b/i;
   const found = [];
-  for (const id of ["scanner", "ocr", "crop", "pdf2excel", "pdf2ppt", "bookmarks", "certsign", "verify", "edit"]) {
+  for (const id of ["scanner", "ocr", "crop", "pdf2excel", "pdf2ppt", "bookmarks", "certsign", "verify", "edit", "redact", "blank", "nup", "images", "flatten", "split"]) {
     await page.goto("/?lang=en#" + id);
     await expect(page.locator(".toolhead h1")).toBeVisible();
     const input = page.locator(".dz input[type=file]").first();
@@ -205,10 +282,11 @@ test("interface en anglais : pas de texte français dans les nouveaux outils", a
 test("accessibilité : aucune violation critique (axe-core)", async ({ page }) => {
   const axe = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
   const problems = [];
-  for (const id of ["", "scanner", "crop", "certsign", "edit"]) {
+  for (const id of ["", "scanner", "crop", "certsign", "edit", "redact", "blank"]) {
     await page.goto("/#" + id);
     await page.waitForTimeout(300);
     if (id === "edit") { await upload(page, "table.pdf"); await expect(page.locator(".pg").first()).toBeVisible(); }
+    if (id === "blank") { await upload(page, "lot3.pdf"); await expect(page.locator(".bpage")).toHaveCount(4); }
     await page.evaluate(axe); /* injecté depuis le test (la CSP de la page interdit les scripts en ligne) */
     const res = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ["violations"] })).violations.filter((v) => v.impact === "critical").map((v) => v.id + " : " + v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(", ")));
     problems.push(...res.map((r) => (id || "accueil") + " → " + r));
