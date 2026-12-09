@@ -37,7 +37,7 @@ const pdfText = (page, bytes) => page.evaluate(async (b64) => {
 test("accueil : tous les outils, recherche et palette", async ({ page }) => {
   await page.goto("/");
   const n = await page.locator(".tcard").count();
-  expect(n).toBeGreaterThanOrEqual(42);
+  expect(n).toBeGreaterThanOrEqual(47);
   await page.fill("#tool-search", "rogner");
   await expect(page.locator(".tcard")).toHaveCount(1);
   await page.keyboard.press("Control+k");
@@ -263,10 +263,77 @@ test("diviser par signets et par taille", async ({ page }) => {
   await expect(page.locator(".result .file")).toHaveCount(3); /* p1-2 légères ensemble, p3 (photo) seule, p4 */
 });
 
+/* ===== Série 4 ===== */
+const pageSizes = (page, bytes) => page.evaluate(async (b64) => { const pdf = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) }).promise; const out = [];
+  for (let i = 1; i <= pdf.numPages; i++) { const v = (await pdf.getPage(i)).getViewport({ scale: 1 }); out.push([Math.round(v.width), Math.round(v.height)]); } return out; }, bytes.toString("base64"));
+
+test("redimensionner : pages Lettre US et A4 mises en A5", async ({ page }) => {
+  await openTool(page, "resize");
+  await upload(page, "lot3.pdf");
+  await page.getByRole("radio", { name: "A5" }).click();
+  await page.getByRole("button", { name: "Redimensionner" }).click();
+  const { bytes } = await download(page);
+  expect(await pageSizes(page, bytes)).toEqual(Array(4).fill([420, 595]));
+  expect(await pdfText(page, bytes)).toContain("Contrat de location");
+});
+
+test("recto verso : deux scans intercalés, versos remis dans l'ordre", async ({ page }) => {
+  await openTool(page, "duplex");
+  await upload(page, ["rectos.pdf", "versos.pdf"]);
+  await page.getByRole("button", { name: "Assembler" }).click();
+  const { bytes } = await download(page);
+  expect((await pdfText(page, bytes)).trim()).toBe("Recto 1 Verso 1 Recto 2 Verso 2 Recto 3 Verso 3");
+});
+
+test("pièces jointes : lister, extraire, retirer et ajouter", async ({ page }) => {
+  await openTool(page, "attach");
+  await upload(page, "attach.pdf");
+  await expect(page.locator(".panel")).toContainText("2 pièces jointes");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator(".file", { hasText: "facture.xml" }).getByRole("button", { name: "Enregistrer" }).click()]);
+  expect(fs.readFileSync(await dl.path(), "utf8")).toContain("<total>120.00</total>");
+  await page.locator(".file", { hasText: "notes.txt" }).getByRole("button", { name: "Retirer" }).click();
+  const tmp = path.join(os.tmpdir(), "ajout.csv"); fs.writeFileSync(tmp, "a;b\n1;2\n");
+  await page.locator(".panel .dz input[type=file]").setInputFiles(tmp);
+  await page.getByRole("button", { name: "Enregistrer le PDF" }).click();
+  const { bytes } = await download(page);
+  const names = await page.evaluate(async (b64) => Object.keys(await (await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) }).promise).getAttachments() || {}), bytes.toString("base64"));
+  expect(names.sort()).toEqual(["ajout.csv", "facture.xml"]);
+});
+
+test("Markdown en PDF : vrai texte, tableau et signets", async ({ page }) => {
+  await openTool(page, "md2pdf");
+  await upload(page, "sample.md");
+  await expect(page.getByLabel("Texte à convertir")).toHaveValue(/# Rapport de test/);
+  await page.getByRole("button", { name: "Créer le PDF" }).click();
+  const { name, bytes } = await download(page);
+  expect(name).toBe("sample.pdf");
+  const text = await pdfText(page, bytes);
+  for (const t of ["Rapport de test", "gras", "Deuxième point", "Pomme", "2,50 €", "const x = 42;"]) expect(text).toContain(t);
+  expect(text).not.toContain("**");
+  const ol = await page.evaluate(async (b64) => (await (await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) }).promise).getOutline()).map((x) => [x.title, x.items.map((y) => y.title)]), bytes.toString("base64"));
+  expect(ol).toEqual([["Rapport de test", ["Liste"]]]);
+});
+
+test("lire à voix haute : phrases envoyées à la synthèse vocale dans l'ordre", async ({ page }) => {
+  await page.addInitScript(() => { /* synthèse simulée : chaque phrase se termine aussitôt */
+    window.__spoken = []; const s = { speaking: false, getVoices: () => [], addEventListener() {}, cancel() {},
+      speak(u) { window.__spoken.push(u.text); setTimeout(() => u.onend && u.onend(), 5); } };
+    Object.defineProperty(window, "speechSynthesis", { value: s, configurable: true });
+    window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+  });
+  await openTool(page, "speak");
+  await upload(page, "table.pdf");
+  await page.getByRole("button", { name: "Lire", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Lire", exact: true })).toBeVisible({ timeout: 15_000 }); /* lecture terminée */
+  const spoken = await page.evaluate(() => window.__spoken);
+  expect(spoken.length).toBeGreaterThan(2);
+  expect(spoken[0]).toContain("Rapport annuel");
+});
+
 test("interface en anglais : pas de texte français dans les nouveaux outils", async ({ page }) => {
   const FR = /[éèàçùêâîôû]|\b(le|la|les|des|du|une|est|pour|avec|sur|dans|vos|votre|vous|ou|et|aux|cette|sans|pas)\b/i;
   const found = [];
-  for (const id of ["scanner", "ocr", "crop", "pdf2excel", "pdf2ppt", "bookmarks", "certsign", "verify", "edit", "redact", "blank", "nup", "images", "flatten", "split"]) {
+  for (const id of ["scanner", "ocr", "crop", "pdf2excel", "pdf2ppt", "bookmarks", "certsign", "verify", "edit", "redact", "blank", "nup", "images", "flatten", "split", "resize", "duplex", "attach", "md2pdf", "speak"]) {
     await page.goto("/?lang=en#" + id);
     await expect(page.locator(".toolhead h1")).toBeVisible();
     const input = page.locator(".dz input[type=file]").first();
@@ -282,7 +349,7 @@ test("interface en anglais : pas de texte français dans les nouveaux outils", a
 test("accessibilité : aucune violation critique (axe-core)", async ({ page }) => {
   const axe = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
   const problems = [];
-  for (const id of ["", "scanner", "crop", "certsign", "edit", "redact", "blank"]) {
+  for (const id of ["", "scanner", "crop", "certsign", "edit", "redact", "blank", "md2pdf", "attach"]) {
     await page.goto("/#" + id);
     await page.waitForTimeout(300);
     if (id === "edit") { await upload(page, "table.pdf"); await expect(page.locator(".pg").first()).toBeVisible(); }
