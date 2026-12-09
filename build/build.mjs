@@ -83,14 +83,26 @@ fs.writeFileSync(path.join(OUT, "index.html"), html);
 /* 4. Service worker (hors ligne) : liste des fichiers à mettre en cache, générée */
 const files = [];
 (function walk(d) { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else files.push(path.relative(OUT, p).split(path.sep).join("/")); } })(OUT);
-const precache = ["./", ...files.filter((f) => !/tesseract-core-lstm\./.test(f)).sort()];
+/* Les dictionnaires OCR autres que français et anglais ne sont téléchargés qu'à la demande (puis gardés en cache) */
+const precache = ["./", ...files.filter((f) => !/tesseract-core-lstm\./.test(f) && !(/^tessdata\//.test(f) && !/^tessdata\/(fra|eng)\./.test(f))).sort()];
 const version = hash(files.map((f) => f + fs.statSync(path.join(OUT, f)).size).join("|") + appName);
 const sw = `const CACHE = "pdfplus-${version}";
 const PRECACHE = ${JSON.stringify(precache)};
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting())); });
-self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== "pdfplus-share").map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {
-  const req = e.request; if (req.method !== "GET") return;
+  const req = e.request;
+  /* Menu Partager d'Android : les fichiers reçus sont mis de côté puis repris par la page (?shared=1) */
+  if (req.method === "POST" && new URL(req.url).pathname.endsWith("/share-target")) {
+    e.respondWith((async () => {
+      try { const fd = await req.formData(); const c = await caches.open("pdfplus-share"); await Promise.all((await c.keys()).map((k) => c.delete(k)));
+        let i = 0; for (const f of fd.getAll("files")) { if (!(f instanceof File)) continue; await c.put("/__shared/" + (i++), new Response(f, { headers: { "Content-Type": f.type || "application/octet-stream", "X-Name": encodeURIComponent(f.name || "fichier") } })); }
+      } catch (err) {}
+      return Response.redirect("./?shared=1", 303);
+    })());
+    return;
+  }
+  if (req.method !== "GET") return;
   const url = new URL(req.url); if (url.origin !== location.origin || url.pathname.startsWith("/_vercel/")) return;
   if (req.mode === "navigate") { e.respondWith(fetch(req).then((r) => { const c = r.clone(); caches.open(CACHE).then((k) => k.put("./", c)); return r; }).catch(() => caches.match("./"))); return; }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((r) => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then((k) => k.put(req, c)); } return r; })));

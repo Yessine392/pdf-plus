@@ -28,3 +28,24 @@ pied de page ; « Do Not Track » et « Global Privacy Control » sont respecté
 
 - `src/vendor/qrcode.min.js` : qrcode-generator 2.0.4 (MIT, Kazuhiko Arase), génération des QR codes de partage.
 - `src/vendor/jsQR.min.js` : jsQR 1.4.0 (Apache-2.0), lecture des QR codes avec la caméra.
+
+## Tests automatiques
+
+    npm ci
+    npx playwright install chromium   # une seule fois
+    npm test
+
+`npm test` construit une version `--dev` dans `.test-dist/`, la sert avec les mêmes en-têtes que Vercel (CSP comprise,
+`tests/server.mjs`) et lance les tests de bout en bout de `tests/app.spec.mjs` : scanner express jusqu'au PDF cherchable,
+OCR multilingue, rognage, PDF vers Excel et PowerPoint, signets, signature certifiée et vérification, brouillons,
+bouton Annuler, menu Partager, traduction anglaise et accessibilité (axe-core). GitHub Actions les lance à chaque PR
+(`.github/workflows/tests.yml`).
+
+`tests/fixtures/test-only-cert.p12` est un certificat auto-signé jetable (mot de passe `secret`), uniquement pour les tests.
+
+## Bibliothèques ajoutées
+
+- `src/vendor/pptxgen.min.js` : PptxGenJS 4.0.1 (MIT), pour PDF en PowerPoint.
+- `src/vendor/forge.min.js` : node-forge 1.4.4 (BSD-3-Clause), pour la signature certifiée et sa vérification.
+- `src/tessdata/*.traineddata.wasm` : dictionnaires Tesseract 4.0.0_best_int (Apache-2.0). Seuls `fra` et `eng` sont
+  mis en cache à l'installation ; les autres langues sont téléchargées au premier usage.
