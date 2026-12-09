@@ -17,3 +17,14 @@ Code propriétaire, tous droits réservés (voir LICENSE).
     npm ci
     npm run build -- --dev      # la version --dev autorise aussi localhost
     npx serve dist
+
+## Statistiques d'audience
+
+L'application compte les outils ouverts avec Vercel Web Analytics (sans cookie, sans contenu de fichier, URL réduite à
+`/<outil>`). Il faut l'activer une fois dans Vercel : projet → Analytics → Enable. Les visiteurs peuvent la couper dans le
+pied de page ; « Do Not Track » et « Global Privacy Control » sont respectés.
+
+## Bibliothèques ajoutées
+
+- `src/vendor/qrcode.min.js` : qrcode-generator 2.0.4 (MIT, Kazuhiko Arase), génération des QR codes de partage.
+- `src/vendor/jsQR.min.js` : jsQR 1.4.0 (Apache-2.0), lecture des QR codes avec la caméra.
