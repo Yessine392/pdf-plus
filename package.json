@@ -4,9 +4,13 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "build": "node build/build.mjs"
+    "build": "node build/build.mjs",
+    "test": "playwright test",
+    "test:build": "node build/build.mjs --dev --out=.test-dist"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "axe-core": "^4.14.1",
     "html-minifier-terser": "^7.2.0",
     "javascript-obfuscator": "^4.1.1",
     "terser": "^5.36.0"
